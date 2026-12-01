@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>EMBERFALL — Survive 5 Nights. Light the Beacon.</title>
+<style>
+  :root {
+    --panel: #0e141c;
+    --panel-line: #1e293b;
+    --ink: #e2e8f0;
+    --ink-dim: #94a3b8;
+    --gold: #fbbf24;
+    --gold-deep: #d97706;
+    --amber-btn: #d97706;
+    --amber-btn-hi: #b45309;
+    --danger: #f43f5e;
+    --serif: Georgia, 'Palatino Linotype', 'Book Antiqua', serif;
+    --sans: system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #090d12; }
+  body { font-family: var(--sans); color: var(--ink); user-select: none; }
+  #ef-canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; cursor: crosshair; }
+  [hidden] { display: none !important; }
+
+  /* ---- shared overlay pieces ---- */
+  .ef-overlay { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(7, 11, 16, 0.82); padding: 24px; }
+  .ef-panel { background: rgba(14, 20, 28, 0.96); border: 1px solid var(--panel-line); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6); }
+  .ef-eyebrow { font-size: 12px; font-weight: 600; letter-spacing: 0.22em; text-transform: uppercase; color: var(--gold); }
+  .ef-display { font-family: var(--serif); font-weight: 700; letter-spacing: 0.12em; }
+  .ef-btn { min-height: 44px; padding: 12px 28px; border: 0; background: var(--amber-btn); color: #0f172a; font: 600 14px var(--sans); letter-spacing: 0.04em; cursor: pointer; }
+  .ef-btn:hover { background: #ea580c; }
+  .ef-btn-ghost { background: #1e293b; color: var(--ink); border: 1px solid #334155; }
+  .ef-btn-ghost:hover { background: #334155; }
+
+  /* ---- title ---- */
+  #ef-title .ef-panel { width: 100%; max-width: 560px; padding: 36px 40px; text-align: center; }
+  #ef-title h1 { font-size: 52px; margin-top: 12px; color: #f8fafc; }
+  #ef-title .ef-sub { margin-top: 14px; font-size: 16px; line-height: 1.5; color: #cbd5e1; }
+  #ef-title .ef-controls { margin-top: 26px; padding-top: 20px; border-top: 1px solid var(--panel-line); text-align: left; }
+  #ef-title .ef-controls h2 { font-size: 14px; margin-bottom: 12px; color: var(--ink); }
+  .ef-ctl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 24px; font-size: 13px; }
+  .ef-ctl { display: flex; justify-content: space-between; gap: 12px; }
+  .ef-ctl b { font-family: var(--sans); font-weight: 700; font-size: 12px; color: var(--gold); white-space: nowrap; }
+  .ef-ctl span { color: var(--ink-dim); text-align: right; }
+  #ef-start { margin-top: 28px; min-width: 220px; }
+  .ef-enter { margin-top: 12px; font-size: 12px; color: #64748b; }
+  .ef-hint { margin-top: 16px; font-size: 13px; color: #fde68a; }
+
+  /* ---- HUD ---- */
+  #ef-hud { position: absolute; top: 0; left: 0; right: 0; z-index: 20; padding: 12px 16px 0; pointer-events: none; }
+  .ef-hud-bar { pointer-events: auto; margin: 0 auto; max-width: 1380px; background: rgba(14, 20, 28, 0.9); border: 1px solid var(--panel-line); padding: 10px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
+  .ef-meters { display: flex; flex-wrap: wrap; gap: 20px; }
+  .ef-meter { width: 144px; }
+  .ef-meter-top { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; }
+  .ef-meter-top span:first-child { font-weight: 500; }
+  .ef-meter-top span:last-child { font-family: var(--mono); color: #cbd5e1; }
+  .ef-meter-track { height: 10px; background: #1e293b; overflow: hidden; }
+  .ef-meter-fill { height: 100%; transition: width 0.15s linear; }
+  #ef-bar-hp { background: #e11d48; }
+  #ef-bar-hunger { background: #f59e0b; }
+  #ef-bar-stamina { background: #10b981; }
+  .ef-daybox { display: flex; align-items: center; gap: 16px; min-width: 210px; }
+  #ef-day { font-family: var(--serif); font-size: 15px; font-weight: 700; letter-spacing: 0.06em; white-space: nowrap; }
+  .ef-clock { width: 144px; }
+  .ef-clock-label { display: flex; justify-content: flex-end; gap: 6px; font-size: 12px; color: var(--ink-dim); font-family: var(--mono); white-space: nowrap; }
+  .ef-clock-track { height: 10px; background: #1e293b; border: 1px solid #334155; overflow: hidden; margin-top: 3px; }
+  #ef-phase-bar { height: 100%; background: var(--gold); transition: width 0.2s linear; }
+  #ef-phase-bar.ef-night { background: #818cf8; }
+  #ef-phase-bar.ef-dusk { animation: ef-duskpulse 1s ease-in-out infinite; }
+  @keyframes ef-duskpulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+  #ef-dusk { margin: 8px auto 0; max-width: 640px; background: rgba(69, 26, 3, 0.92); border: 1px solid #d97706; color: #fde68a; font-size: 12px; font-weight: 500; text-align: center; padding: 7px 16px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
+  .ef-clock-ends { display: flex; justify-content: space-between; font-size: 11px; color: #64748b; margin-top: 2px; }
+  .ef-hud-btns { display: flex; gap: 8px; }
+  .ef-hud-btns button { min-height: 40px; padding: 8px 14px; background: #1e293b; color: var(--ink); border: 1px solid #334155; font: 500 12px var(--sans); cursor: pointer; white-space: nowrap; }
+  .ef-hud-btns button:hover { background: #334155; }
+  #ef-warn { margin: 8px auto 0; max-width: 640px; background: rgba(76, 5, 25, 0.92); border: 1px solid #9f1239; color: #ffe4e6; font-size: 12px; font-weight: 500; text-align: center; padding: 7px 16px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
+
+  /* ---- hotbar ---- */
+  #ef-hotbar { position: absolute; bottom: 0; left: 0; right: 0; z-index: 20; padding: 0 16px 12px; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  #ef-prompt { background: rgba(14, 20, 28, 0.95); border: 1px solid rgba(251, 191, 36, 0.5); color: #fde68a; font-size: 12px; font-weight: 500; padding: 6px 14px; }
+  .ef-hotbar-bar { pointer-events: auto; background: rgba(14, 20, 28, 0.92); border: 1px solid var(--panel-line); padding: 8px 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); }
+  .ef-res { display: flex; align-items: center; gap: 8px; padding-right: 10px; border-right: 1px solid var(--panel-line); }
+  .ef-res-chip { min-width: 78px; padding: 6px 10px; background: rgba(15, 23, 42, 0.8); border: 1px solid var(--panel-line); display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
+  .ef-res-chip b { font-family: var(--mono); }
+  #ef-eat { min-width: 92px; min-height: 38px; padding: 6px 10px; background: rgba(15, 23, 42, 0.8); border: 1px solid #7f1d3a; color: var(--ink); display: flex; justify-content: space-between; gap: 8px; font: 500 12px var(--sans); cursor: pointer; }
+  #ef-eat:disabled { opacity: 0.45; cursor: default; }
+  #ef-eat.ef-has { border-color: #be123c; }
+  .ef-slot { min-height: 38px; padding: 6px 10px; border: 1px solid var(--panel-line); background: rgba(15, 23, 42, 0.4); color: #64748b; font: 500 12px var(--sans); cursor: pointer; white-space: nowrap; }
+  .ef-slot:hover { color: #cbd5e1; }
+  .ef-slot.ef-on { background: rgba(30, 41, 59, 0.9); border-color: rgba(251, 191, 36, 0.45); color: #fde68a; }
+  .ef-slot.ef-warn { background: rgba(30, 41, 59, 0.9); border-color: #475569; color: var(--ink); }
+
+  /* ---- modals ---- */
+  .ef-modal { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.65); padding: 16px; }
+  .ef-modal-card { width: 100%; max-width: 520px; background: var(--panel); border: 1px solid #334155; padding: 24px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6); }
+  .ef-modal-head { display: flex; align-items: flex-start; justify-content: space-between; border-bottom: 1px solid var(--panel-line); padding-bottom: 14px; }
+  .ef-modal-head h2 { font-family: var(--serif); font-size: 20px; letter-spacing: 0.08em; }
+  .ef-modal-head p { margin-top: 4px; font-size: 12px; color: var(--ink-dim); }
+  .ef-modal-head p b { font-family: var(--mono); color: var(--gold); }
+  .ef-x { min-width: 40px; min-height: 40px; border: 1px solid #334155; background: #1e293b; color: var(--ink); font-size: 16px; cursor: pointer; }
+  .ef-x:hover { background: #334155; }
+  .ef-recipe { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; border-bottom: 1px solid rgba(30, 41, 59, 0.8); }
+  .ef-recipe.ef-locked { opacity: 0.5; }
+  .ef-recipe-head { display: flex; align-items: center; gap: 8px; }
+  .ef-recipe-num { font-family: var(--mono); font-size: 12px; color: #64748b; }
+  .ef-recipe-name { font-size: 14px; font-weight: 600; }
+  .ef-tag-done { font-size: 12px; color: #34d399; }
+  .ef-tag-lock { font-size: 12px; color: var(--ink-dim); }
+  .ef-recipe-effect { margin-top: 4px; font-size: 12px; color: var(--ink-dim); line-height: 1.45; }
+  .ef-recipe-cost { margin-top: 6px; display: flex; gap: 10px; font-family: var(--mono); font-size: 12px; }
+  .ef-cost-ok { color: var(--gold); }
+  .ef-cost-no { color: var(--danger); }
+  .ef-dot { color: #475569; }
+  .ef-recipe-action button { min-height: 40px; padding: 8px 16px; border: 0; background: var(--amber-btn); color: #0f172a; font: 600 12px var(--sans); cursor: pointer; white-space: nowrap; }
+  .ef-recipe-action button:hover { background: #ea580c; }
+  .ef-recipe-action button:disabled { background: #1e293b; color: #64748b; border: 1px solid #334155; cursor: not-allowed; }
+  .ef-built { display: inline-block; padding: 8px 14px; font-size: 12px; color: #34d399; border: 1px solid rgba(5, 150, 105, 0.6); background: rgba(6, 78, 59, 0.3); white-space: nowrap; }
+  .ef-modal-foot { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--panel-line); display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-dim); }
+  .ef-modal-foot button { background: none; border: 0; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; font-size: 12px; }
+  .ef-help-list { margin-top: 16px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
+  .ef-help-row { display: flex; justify-content: space-between; gap: 16px; }
+  .ef-help-row b { font-family: var(--mono); font-size: 12px; color: var(--gold); white-space: nowrap; }
+  .ef-help-row span { color: #cbd5e1; text-align: right; font-size: 12px; line-height: 1.45; }
+  .ef-help-notes { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--panel-line); font-size: 12px; line-height: 1.6; color: var(--ink-dim); }
+  .ef-help-notes b { color: var(--ink); }
+  .ef-modal-foot-right { display: flex; justify-content: flex-end; }
+
+  /* ---- pause / end ---- */
+  #ef-pause .ef-panel, #ef-end .ef-panel { width: 100%; max-width: 440px; padding: 32px; text-align: center; }
+  #ef-pause h2 { font-family: var(--serif); font-size: 28px; letter-spacing: 0.1em; }
+  #ef-pause .ef-sub { margin-top: 8px; font-size: 13px; color: var(--ink-dim); }
+  .ef-col { display: flex; flex-direction: column; gap: 12px; margin-top: 24px; }
+  #ef-end-eyebrow { font-size: 12px; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; }
+  #ef-end-eyebrow.ef-gold { color: var(--gold); }
+  #ef-end-eyebrow.ef-red { color: var(--danger); }
+  #ef-end-title { font-family: var(--serif); font-size: 36px; letter-spacing: 0.08em; margin-top: 10px; }
+  #ef-end-title.ef-gold { color: #fde68a; }
+  #ef-end-text { margin-top: 12px; font-size: 14px; line-height: 1.55; color: #cbd5e1; }
+  .ef-stats { margin-top: 22px; padding: 16px 0; border-top: 1px solid var(--panel-line); border-bottom: 1px solid var(--panel-line); display: grid; grid-template-columns: 1fr 1fr; gap: 12px; text-align: left; font-size: 13px; }
+  .ef-stats .ef-stat-label { font-size: 11px; color: #64748b; }
+  .ef-stats .ef-stat-val { font-family: var(--mono); font-size: 16px; font-weight: 600; margin-top: 2px; }
+  #ef-end-restart { margin-top: 24px; width: 100%; }
+</style>
+</head>
+<body>
+<canvas id="ef-canvas"></canvas>
+
+<!-- Title -->
+<div id="ef-title" class="ef-overlay">
+  <div class="ef-panel">
+    <p class="ef-eyebrow">A Survival Story in Five Nights</p>
+    <h1 class="ef-display">EMBERFALL</h1>
+    <p class="ef-sub">Lost in the pine forest. Survive the wolves. Light the beacon.</p>
+    <div class="ef-controls">
+      <h2>Controls</h2>
+      <div class="ef-ctl-grid">
+        <div class="ef-ctl"><b>WASD / Arrows</b><span>Move through the forest</span></div>
+        <div class="ef-ctl"><b>Left Click</b><span>Chop trees, mine rocks, pick berries</span></div>
+        <div class="ef-ctl"><b>E</b><span>Interact, eat berries, light fire or beacon</span></div>
+        <div class="ef-ctl"><b>C</b><span>Open or close crafting menu</span></div>
+        <div class="ef-ctl"><b>Q</b><span>Equip or stow crafted torch</span></div>
+        <div class="ef-ctl"><b>Esc</b><span>Pause game</span></div>
+      </div>
+    </div>
+    <button id="ef-start" type="button" class="ef-btn">Start Game</button>
+    <p class="ef-enter">Press Enter to begin</p>
+    <p class="ef-hint">No wolves yet — Gather wood and stone in daylight</p>
+  </div>
+</div>
+
+<!-- HUD -->
+<header id="ef-hud" hidden>
+  <div class="ef-hud-bar">
+    <div class="ef-meters">
+      <div class="ef-meter">
+        <div class="ef-meter-top"><span>❤ Health</span><span id="ef-num-hp">100/100</span></div>
+        <div class="ef-meter-track"><div id="ef-bar-hp" class="ef-meter-fill" style="width:100%"></div></div>
+      </div>
+      <div class="ef-meter">
+        <div class="ef-meter-top"><span>🍴 Hunger</span><span id="ef-num-hunger">100/100</span></div>
+        <div class="ef-meter-track"><div id="ef-bar-hunger" class="ef-meter-fill" style="width:100%"></div></div>
+      </div>
+      <div class="ef-meter">
+        <div class="ef-meter-top"><span>⚡ Stamina</span><span id="ef-num-stamina">100/100</span></div>
+        <div class="ef-meter-track"><div id="ef-bar-stamina" class="ef-meter-fill" style="width:100%"></div></div>
+      </div>
+    </div>
+    <div class="ef-daybox">
+      <div>
+        <div id="ef-day">Day 1 / 5</div>
+        <div class="ef-clock-label"><span id="ef-phase-icon">☀</span><span id="ef-phase-label">Day · 90s</span></div>
+      </div>
+      <div class="ef-clock">
+        <div class="ef-clock-track"><div id="ef-phase-bar" style="width:2%"></div></div>
+        <div class="ef-clock-ends"><span id="ef-phase-from">Dawn</span><span id="ef-phase-to">Dusk</span></div>
+      </div>
+    </div>
+    <div class="ef-hud-btns">
+      <button id="ef-btn-craft" type="button">🔨 Craft (C)</button>
+      <button id="ef-btn-help" type="button">? Help</button>
+      <button id="ef-btn-pause" type="button">⏸ Pause</button>
+    </div>
+  </div>
+  <div id="ef-warn" hidden>🔥 In Freezing Darkness — Return to Campfire or equip Torch (Q)</div>
+  <div id="ef-dusk" hidden>🌆 Dusk — Return to camp before night falls</div>
+</header>
+
+<!-- Hotbar -->
+<div id="ef-hotbar" hidden>
+  <div id="ef-prompt" hidden></div>
+  <div class="ef-hotbar-bar">
+    <div class="ef-res">
+      <div class="ef-res-chip"><span>🌲 Wood</span><b id="ef-count-wood">0</b></div>
+      <div class="ef-res-chip"><span>🪨 Stone</span><b id="ef-count-stone">0</b></div>
+      <button id="ef-eat" type="button" title="Click to eat a berry (+26 Hunger)"><span>🍒 Berries</span><b id="ef-count-berries">0</b></button>
+    </div>
+    <button id="ef-slot-axe" type="button" class="ef-slot ef-off"><span class="ef-slot-label">Axe</span></button>
+    <button id="ef-slot-fire" type="button" class="ef-slot ef-off"><span class="ef-slot-label">Campfire</span></button>
+    <button id="ef-slot-torch" type="button" class="ef-slot ef-off"><span class="ef-slot-label">Torch</span></button>
+    <button id="ef-slot-fence" type="button" class="ef-slot ef-off"><span class="ef-slot-label">Palisade</span></button>
+    <button id="ef-slot-beacon" type="button" class="ef-slot ef-off"><span class="ef-slot-label">Beacon</span></button>
+  </div>
+</div>
+
+<!-- Craft modal -->
+<div id="ef-craft" class="ef-modal" hidden>
+  <div class="ef-modal-card">
+    <div class="ef-modal-head">
+      <div>
+        <h2>CRAFTING</h2>
+        <p>Recipes unlock in order · Wood <b id="ef-craft-wood">0</b> · Stone <b id="ef-craft-stone">0</b></p>
+      </div>
+      <button id="ef-craft-close" type="button" class="ef-x" aria-label="Close Crafting Menu">✕</button>
+    </div>
+    <div id="ef-craft-list"></div>
+    <div class="ef-modal-foot">
+      <span>Press C to toggle menu</span>
+      <button id="ef-craft-back" type="button">Back to Forest</button>
+    </div>
+  </div>
+</div>
+
+<!-- Help modal -->
+<div id="ef-help" class="ef-modal" hidden>
+  <div class="ef-modal-card" style="max-width:480px">
+    <div class="ef-modal-head">
+      <h2>FIELD GUIDE &amp; CONTROLS</h2>
+      <button id="ef-help-close" type="button" class="ef-x" aria-label="Close Help">✕</button>
+    </div>
+    <div class="ef-help-list">
+      <div class="ef-help-row"><b>W A S D / Arrows</b><span>Move your survivor through the pine forest</span></div>
+      <div class="ef-help-row"><b>Left Click</b><span>Walk close and click trees, rocks, or bushes to gather</span></div>
+      <div class="ef-help-row"><b>E</b><span>Interact: pick/eat berries, light campfire, or light beacon on Day 5</span></div>
+      <div class="ef-help-row"><b>C</b><span>Open or close the Crafting menu</span></div>
+      <div class="ef-help-row"><b>Q</b><span>Equip or stow your Torch for mobile night light</span></div>
+      <div class="ef-help-row"><b>Esc / P</b><span>Pause or resume the game</span></div>
+    </div>
+    <div class="ef-help-notes">
+      <p><b>Survival Notes</b></p>
+      <p>Daylight lasts 90s and Night lasts 60s. Shadow wolves prowl outside firelight at night — they fear the Campfire and Torch, but standing in darkness drains your health.</p>
+      <p>Craft items in sequence in the Clearing. Survive until Day 5 and press E near the Beacon to signal rescue.</p>
+    </div>
+    <div class="ef-modal-foot ef-modal-foot-right">
+      <button id="ef-help-resume" type="button" class="ef-btn" style="min-height:40px;padding:10px 20px;">Resume</button>
+    </div>
+  </div>
+</div>
+
+<!-- Pause -->
+<div id="ef-pause" class="ef-overlay" hidden>
+  <div class="ef-panel">
+    <h2 class="ef-display">PAUSED</h2>
+    <p class="ef-sub">The forest waits. The wolves do not.</p>
+    <div class="ef-col">
+      <button id="ef-pause-resume" type="button" class="ef-btn">Resume</button>
+      <button id="ef-pause-restart" type="button" class="ef-btn ef-btn-ghost">Restart</button>
+    </div>
+  </div>
+</div>
+
+<!-- End screen -->
+<div id="ef-end" class="ef-overlay" hidden>
+  <div class="ef-panel">
+    <p id="ef-end-eyebrow" class="ef-gold">Signal Flare Spotted</p>
+    <h2 id="ef-end-title" class="ef-gold">RESCUED</h2>
+    <p id="ef-end-text"></p>
+    <div class="ef-stats">
+      <div><div class="ef-stat-label">Days Survived</div><div id="ef-end-days" class="ef-stat-val">1 / 5</div></div>
+      <div><div class="ef-stat-label">Wood Gathered</div><div id="ef-end-wood" class="ef-stat-val">0</div></div>
+      <div><div class="ef-stat-label">Stone Gathered</div><div id="ef-end-stone" class="ef-stat-val">0</div></div>
+      <div><div class="ef-stat-label">Berries Picked</div><div id="ef-end-berries" class="ef-stat-val">0</div></div>
+    </div>
+    <button id="ef-end-restart" type="button" class="ef-btn">Play Again</button>
+  </div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
